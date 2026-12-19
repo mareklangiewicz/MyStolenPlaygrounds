@@ -283,6 +283,9 @@ sourceFun {
     fun Pair<Path, Path>.dropIfNeedsRes(content: String) =
         if (first.name in samplesNeedingAndroidxRes) null else content
 
+    // Samples have to match the androidx version that DepsKt picks (Vers.ComposeAndro), not whatever the
+    // checkout has. On 2026-12-19 they were copied from the published 1.14.0-alpha03 *-samples-sources.jar
+    // files (dl.google.com/dl/android/maven2), so stealing from an older checkout would break them again.
     val stealComposeSamplesUi by regSteal(composePath / "ui/ui/samples/src/main/java/androidx/compose/ui/samples", stolenSamplesKotlinPath / "samples-ui") { dropIfNeedsRes(it) }
     val stealComposeSamplesUiGraphics by regSteal(composePath / "ui/ui-graphics/samples/src/main/java/androidx/compose/ui/graphics/samples", stolenSamplesKotlinPath / "samples-ui-graphics")
     val stealComposeSamplesFoundation by regSteal(srcFoundation / "samples/src/main/java/androidx/compose/foundation/samples", stolenSamplesKotlinPath / "samples-foundation") { dropIfNeedsRes(it) }

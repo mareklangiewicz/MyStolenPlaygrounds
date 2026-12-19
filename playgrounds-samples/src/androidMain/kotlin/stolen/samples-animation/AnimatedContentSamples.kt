@@ -26,7 +26,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.MutableContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.DeferredTransitionState
-import androidx.compose.animation.core.ExperimentalDeferredTransitionApi
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberDeferredTransition
@@ -75,7 +74,7 @@ import androidx.compose.ui.unit.sp
 @Sampled
 fun AnimateIncrementDecrementSample() {
     Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        var count by remember { mutableStateOf(0) }
+        var count by remember { mutableIntStateOf(0) }
         // The `AnimatedContent` below uses an integer count as its target state. So when the
         // count changes, it will animate out the content associated with the previous count, and
         // animate in the content associated with the target state.
@@ -357,7 +356,6 @@ fun AnimatedContentVeil() {
     }
 }
 
-@OptIn(ExperimentalDeferredTransitionApi::class)
 @Sampled
 @Composable
 fun DeferredAnimatedContentSample() {
