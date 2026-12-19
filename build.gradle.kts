@@ -418,6 +418,17 @@ sourceFun {
         workDir.set(layout.projectDirectory)
     }
 
+    // Compile, but do not work in the app's sample list (found by opening them on a tablet, 2026-12-20).
+    val samplesNotListed = setOf(
+        // Crash when they leave the screen: "No sender provided by parent."
+        "ModifierLocalChildParentCommunicationWithinLayoutNodeSample",
+        "ModifierLocalChildParentCommunicationInterLayoutNodeSample",
+        // Crashes when opened: it wants the whole window, and gets a negative height in a smaller frame.
+        "InsetsRulersAlphaSample",
+        // Open a modal dialog at once, which blocks the "show in grid" tab.
+        "DialogSample",
+        "DialogWithBlurSample",
+    )
     val processStolenSamples by reg {
         doNotTrackState("FIXME_later: getting false positives: UP-TO-DATE")
         dependsOn(stealComposeSamplesAll)
@@ -432,8 +443,10 @@ sourceFun {
                 val pkg = sampleContent.ktFindPackageName()
                 samples += sampleContent.findSampledComposableFuns(pkg, samplePath)
             }
+            val (notListed, listed) = samples.partition { it.name.substringAfterLast('.') in samplesNotListed }
+            check(notListed.size == samplesNotListed.size) { "Expected to skip $samplesNotListed but found only $notListed" }
             runWithUCtxForTask {
-                processComposeTemplates(outDir, samples)
+                processComposeTemplates(outDir, listed)
             }
         }
     }
