@@ -82,6 +82,10 @@ if (lib.andro != null) {
       // commonMain above (JetBrains' artifacts, not androidx's -- the stolen code calls
       // `test.junit4.v2.createComposeRule`, which only compose-multiplatform has).
       AndroidX.Test.Ext.junit_ktx,
+      // Not used directly. ui-test brings an older runner through espresso, and AGP makes the app's
+      // androidTest classpath use exactly the version its main classpath got, while :playgrounds-app
+      // asks for DepsKt's newer one there. Stated here so both get the same version.
+      AndroidX.Test.runner,
       AndroidX.Activity.compose,
     )
     // The stolen androidx HOST tests assert with Google Truth and several run under Robolectric.
