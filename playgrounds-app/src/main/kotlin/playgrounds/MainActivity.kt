@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.catalog.library.*
 import androidx.compose.material3.demos.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.*
@@ -21,8 +22,11 @@ import pl.mareklangiewicz.udemo.*
 import pl.mareklangiewicz.uwidgets.*
 
 class MainActivity : ComponentActivity() {
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Off by default, and without it the stolen media query samples crash: no LocalUiMediaScope.
+        ComposeUiFlags.isMediaQueryIntegrationEnabled = true
         setContent { MainContent() }
     }
 }

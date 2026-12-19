@@ -284,8 +284,10 @@ sourceFun {
         if (first.name in samplesNeedingAndroidxRes) null else content
 
     // Samples have to match the androidx version that DepsKt picks (Vers.ComposeAndro), not whatever the
-    // checkout has. On 2026-12-19 they were copied from the published 1.14.0-alpha03 *-samples-sources.jar
-    // files (dl.google.com/dl/android/maven2), so stealing from an older checkout would break them again.
+    // checkout has. On 2026-12-19 the files already here were updated from the published 1.14.0-alpha03
+    // *-samples-sources.jar files (dl.google.com/dl/android/maven2), so stealing from an older checkout would
+    // break them again. Not taken: the sample files new in 1.14, and samples-ui-graphics/GraphicsLayerSamples.kt,
+    // which is still the older copy. Stealing from a 1.14 checkout would bring those in.
     val stealComposeSamplesUi by regSteal(composePath / "ui/ui/samples/src/main/java/androidx/compose/ui/samples", stolenSamplesKotlinPath / "samples-ui") { dropIfNeedsRes(it) }
     val stealComposeSamplesUiGraphics by regSteal(composePath / "ui/ui-graphics/samples/src/main/java/androidx/compose/ui/graphics/samples", stolenSamplesKotlinPath / "samples-ui-graphics")
     val stealComposeSamplesFoundation by regSteal(srcFoundation / "samples/src/main/java/androidx/compose/foundation/samples", stolenSamplesKotlinPath / "samples-foundation") { dropIfNeedsRes(it) }
@@ -315,11 +317,15 @@ sourceFun {
     // demos excluded above, so they are stolen with exactly those entries cut out, by title,
     // rather than dropped whole. Measured at the pinned tag: 3 of 13 material3 entries and 1 of 32
     // foundation entries go; every other entry resolves against the stolen demos and samples.
+    // The four style entries go because their samples are gone from the newer stolen samples (see
+    // the note at stealComposeSamplesUi).
     val demoIndexCuts = mapOf(
         // Carousel*, SliderDemos and NavigationSuiteScaffoldDemo are excluded above.
         "Material3Demos.kt" to listOf("Carousel", "Sliders", "Navigation Suite Scaffold"),
         // LazyListDemos lives in ListDemos.kt, excluded above.
-        "FoundationDemos.kt" to listOf("Lazy lists"),
+        "FoundationDemos.kt" to listOf(
+            "Lazy lists", "Simple Style", "Style Animation", "Style Foreground and Background", "Style TextMotion Animated",
+        ),
     )
     fun Pair<Path, Path>.dropIfExcludedDemo(content: String) = when (first.name) {
         in excludedDemos -> null
@@ -363,7 +369,10 @@ sourceFun {
     // sample functions that live in androidx's text samples module, which is not stolen.
     val stealComposeFoundationDemos by regSteal(srcFoundation / "integration-tests/foundation-demos/src/main/java/androidx/compose/foundation/demos", stolenDemosKotlinPath / "foundation-demos") {
         // text2/ is the newer BasicTextField demo set and goes for the same reason as text/.
-        if (first.inAnyDirOf("text", "text2")) null else dropIfExcludedDemo(it)
+        if (first.inAnyDirOf("text", "text2")) null
+        else if (first.name == "FoundationDemos.kt") dropIfExcludedDemo(it)
+            ?.withoutUnusedImports(Regex("""^import androidx\.compose\.foundation\.samples\.(\w+)$"""))
+        else dropIfExcludedDemo(it)
     }
     val stealComposeCommonDemos by regSteal(composePath / "integration-tests/demos/common/src/main/java/androidx/compose/integration/demos/common", stolenDemosKotlinPath / "common-demos")
     val stealComposeSourcesAll by reg { dependsOn(
@@ -415,19 +424,38 @@ sourceFun {
         src = stolenSamplesKotlinPath
         out = templatesAppSrcKotlinPath
         setTaskAction { srcTree: FileTree, outDir: Directory ->
-            val samples = mutableListOf<Pair<String, Path?>>() // funName to filePath
+            val samples = mutableListOf<SampledFun>()
             srcTree.visit {
                 if (isDirectory) return@visit
                 val samplePath = file.toOkioPath()
                 val sampleContent = SYSTEM.readUtf8(samplePath)
                 val pkg = sampleContent.ktFindPackageName()
-                samples += sampleContent.findSampledComposableFunNames().map { "$pkg.$it" to samplePath }
+                samples += sampleContent.findSampledComposableFuns(pkg, samplePath)
             }
             runWithUCtxForTask {
                 processComposeTemplates(outDir, samples)
             }
         }
     }
+}
+
+/** Index of the bracket closing the one at [open]. Counts every ( ) { }, also inside string literals,
+ * so the scanned text must have none there. */
+fun String.indexOfClosing(open: Int, at: Path? = null): Int {
+    var depth = 0
+    for (i in open until length) {
+        when (this[i]) { '(', '{' -> depth++; ')', '}' -> if (--depth == 0) return i }
+    }
+    error("Unbalanced bracket at index $open in ${at ?: "<unknown path>"}")
+}
+
+/** Drops the import lines matching [importUre] (group 1: the simple name) whose name is used nowhere else. */
+fun String.withoutUnusedImports(importUre: Regex): String {
+    val body = lines().filterNot { importUre.matches(it) }.joinToString("\n")
+    return lines().filterNot { line ->
+        val simple = importUre.matchEntire(line)?.groupValues?.get(1) ?: return@filterNot false
+        !Regex("""\b${Regex.escape(simple)}\b""").containsMatchIn(body)
+    }.joinToString("\n")
 }
 
 /**
@@ -443,16 +471,9 @@ fun String.withoutDemoEntries(titles: List<String>, at: Path? = null): String = 
     val start = starts.single().range.first
     // Balanced scan over the call's parens, then over a trailing lambda if one follows. Titles and
     // arguments in these index files carry no brackets inside string literals, so plain counting holds.
-    fun closeOf(open: Int): Int {
-        var depth = 0
-        for (i in open until content.length) {
-            when (content[i]) { '(', '{' -> depth++; ')', '}' -> if (--depth == 0) return i }
-        }
-        error("Unbalanced demo entry \"$title\" in ${at ?: "<unknown path>"}")
-    }
-    var end = closeOf(content.indexOf('(', start)) + 1
+    var end = content.indexOfClosing(content.indexOf('(', start), at) + 1
     val afterParens = content.substring(end).trimStart(' ')
-    if (afterParens.startsWith("{")) end = closeOf(content.indexOf('{', end)) + 1
+    if (afterParens.startsWith("{")) end = content.indexOfClosing(content.indexOf('{', end), at) + 1
     if (content.getOrNull(end) == ',') end++
     content.removeRange(start, end)
 }
@@ -473,22 +494,12 @@ fun String.withEmptiedExampleLists(names: List<String>, at: Path? = null): Strin
     val emptied = names.fold(this) { content, name ->
         val starts = Regex("""\nval ${Regex.escape(name)} =\s*listOf\(""").findAll(content).toList()
         check(starts.size == 1) { "Examples list $name found ${starts.size} times (expected 1) in ${at ?: "<unknown path>"}" }
-        val open = starts.single().range.last
-        var depth = 0
-        var close = -1
-        for (i in open until content.length) {
-            when (content[i]) { '(', '{' -> depth++; ')', '}' -> if (--depth == 0) { close = i; break } }
-        }
-        check(close > 0) { "Unbalanced examples list $name in ${at ?: "<unknown path>"}" }
+        val close = content.indexOfClosing(starts.single().range.last, at)
         content.replaceRange(starts.single().range.first, close + 1, "\nval $name = emptyList<Example>()")
     }
     val sampleImport = Regex("""^import androidx\.compose\.material3\.(?:samples|adaptive[\w.]*)\.(\w+)$""")
-    val body = emptied.lines().filterNot { sampleImport.matches(it) }.joinToString("\n")
-    var dropped = 0
-    val result = emptied.lines().filterNot { line ->
-        val simple = sampleImport.matchEntire(line)?.groupValues?.get(1) ?: return@filterNot false
-        (!Regex("""\b${Regex.escape(simple)}\b""").containsMatchIn(body)).also { if (it) dropped++ }
-    }.joinToString("\n")
+    val result = emptied.withoutUnusedImports(sampleImport)
+    val dropped = emptied.lines().size - result.lines().size
     println("withEmptiedExampleLists: emptied ${names.size} lists, dropped $dropped now-unused sample imports in ${at?.name}")
     return result
 }
@@ -527,9 +538,12 @@ fun String.withInternalAccessIssuesSuppressed(at: Path? = null): String {
 
 fun String.ktFindPackageName() = urePackageLine().compile().find(this)!!["ktPackageName"]
 
+/** [requiresApi] is the argument of the sample's `@RequiresApi`, as an expression usable in any file. */
+data class SampledFun(val name: String, val path: Path, val requiresApi: String?)
+
 suspend fun processComposeTemplates(
     templatesDir: Directory,
-    samples: Collection<Pair<String, Path?>>,
+    samples: Collection<SampledFun>,
 ) = processTemplates(
     templatesPath = templatesDir.asFile.toOkioPath(),
     samples = samples,
@@ -542,7 +556,7 @@ suspend fun processComposeTemplates(
 
 suspend fun processTemplates(
     templatesPath: Path,
-    samples: Collection<Pair<String, Path?>>,
+    samples: Collection<SampledFun>,
     interpolations: Map<String, String>
 ) = processEachFile(templatesPath, templatesPath) { _, _, templateFileContent ->
 
@@ -560,16 +574,24 @@ suspend fun processTemplates(
     templateRelatedStuff + regionRelatedStuff
 }
 
-fun String.findSampledComposableFunNames(): Sequence<String> =
-    ureSampledFunHeader
+fun String.findSampledComposableFuns(pkg: String, path: Path): Sequence<SampledFun> =
+    ureAnnotatedFunHeader
         .compile()
         .findAll(this)
-        .map { result: MatchResult -> result["funName"].also { println("found fun: $it") } }
+        .filter { Regex("""@Sampled\b""") in it["funAnnotations"] && Regex("""@Composable\b""") in it["funAnnotations"] }
+        .map { result: MatchResult ->
+            val annotations = result["funAnnotations"]
+            val requiresApi = if ("@RequiresApi" !in annotations) null else
+                checkNotNull(Regex("""@RequiresApi\((?:(?:api|value)\s*=\s*)?([\w.]+)\)""").find(annotations)) {
+                    "Can not read the API level in: $annotations ($path)" // never list it without its guard
+                }.groupValues[1].let { if (it.startsWith("Build.")) "android.os.$it" else it }
+            SampledFun("$pkg.${result["funName"]}", path, requiresApi).also { println("found fun: $it") }
+        }
 
 fun processFunTemplate(
     template: String,
     templateFunName: String,
-    samples: Collection<Pair<String, Path?>>,
+    samples: Collection<SampledFun>,
     interpolations: Map<String, String>
 ) =
     template
@@ -581,9 +603,10 @@ fun processFunTemplate(
                     prefix = " ".repeat(8),
                     separator = "\n" + " ".repeat(8),
                     postfix = "\n",
-                    transform = { (name, path) ->
-                        val pathStr = if (path == null) "null" else "\"${path.toShortStr(interpolations)}\""
-                        "MySampleData(\"$name\", $pathStr) { $name() },"
+                    transform = { (name, path, requiresApi) ->
+                        val call = if (requiresApi == null) "$name()" else
+                            "if (android.os.Build.VERSION.SDK_INT >= $requiresApi) $name() else Text(\"Requires API \" + $requiresApi)"
+                        "MySampleData(\"$name\", \"${path.toShortStr(interpolations)}\") { $call },"
                     }
                 )
         )
@@ -593,23 +616,6 @@ fun String.interpolate(interpolations: Map<String, String>) =
     interpolations.keys.fold(this) { acc, key -> acc.replace(key, "\\\${${interpolations[key]!!}}") }
 
 fun Path.toShortStr(interpolations: Map<String, String>) = toString().interpolate(interpolations)
-
-val ureSampledFunHeader = ure {
-    1 of atBOLine
-    // FIXME_later: sth like ureInAnyOrder...
-    1 of (ureText("@Sampled") or ureText("@Composable"))
-    1..MAX of chWhiteSpace
-    1 of (ureText("@Sampled") or ureText("@Composable"))
-    1..MAX of chWhiteSpace
-    1 of ureText("fun")
-    1..MAX of chWhiteSpace
-    1 of ure("funName") {
-        1 of chUpper
-        0..MAX of (chWord or chDigit)
-    }
-    1 of ureText("()")
-}
-
 
 val ureParamsNotNested = ure { // I assume no internal expressions with parenthesis
     1 of ch('(')
@@ -624,6 +630,19 @@ val ureAnnotations = ure {
         0..1 of ureParamsNotNested
         1..MAX of chWhiteSpace
     }
+}
+
+/** Any annotations in any order: samples also carry `@Preview`, `@Suppress(..)`, `@RequiresApi(..)`.. */
+val ureAnnotatedFunHeader = ure {
+    1 of atBOLine
+    1 of ure("funAnnotations") { 1 of ureAnnotations }
+    1 of ureText("fun")
+    1..MAX of chWhiteSpace
+    1 of ure("funName") {
+        1 of chUpper
+        0..MAX of (chWord or chDigit)
+    }
+    1 of ureText("()")
 }
 
 val ureAnnotationsWithComposable = ure {
