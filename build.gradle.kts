@@ -48,7 +48,7 @@ plugins {
     // against it.
     plug(plugs.VannikPublish) apply false
     // plug(plugs.SourceFun)
-    id("pl.mareklangiewicz.sourcefun") version "0.4.72"
+    id("pl.mareklangiewicz.sourcefun") version "0.4.74"
     // https://plugins.gradle.org/search?term=pl.mareklangiewicz
 }
 
