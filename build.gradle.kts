@@ -423,8 +423,9 @@ sourceFun {
         // Crash when they leave the screen: "No sender provided by parent."
         "ModifierLocalChildParentCommunicationWithinLayoutNodeSample",
         "ModifierLocalChildParentCommunicationInterLayoutNodeSample",
-        // Crashes when opened: it wants the whole window, and gets a negative height in a smaller frame.
+        // Crash in a frame smaller than the window (a grid cell): they compute a negative height there.
         "InsetsRulersAlphaSample",
+        "WindowInsetsRulersSample",
         // Open a modal dialog at once, which blocks the "show in grid" tab.
         "DialogSample",
         "DialogWithBlurSample",

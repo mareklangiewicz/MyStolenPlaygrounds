@@ -129,7 +129,6 @@ fun Playgrounds() {
         MySampleData("androidx.compose.ui.samples.DrawWithCacheContentSample", "${samplesDir}/stolen/samples-ui/DrawModifierSample.kt") { androidx.compose.ui.samples.DrawWithCacheContentSample() },
         MySampleData("androidx.compose.ui.samples.DrawModifierNodeSample", "${samplesDir}/stolen/samples-ui/DrawModifierSample.kt") { androidx.compose.ui.samples.DrawModifierNodeSample() },
         MySampleData("androidx.compose.ui.samples.OnGloballyPositioned", "${samplesDir}/stolen/samples-ui/OnGloballyPositionedSamples.kt") { androidx.compose.ui.samples.OnGloballyPositioned() },
-        MySampleData("androidx.compose.ui.samples.WindowInsetsRulersSample", "${samplesDir}/stolen/samples-ui/WindowInsetsRulersSample.kt") { androidx.compose.ui.samples.WindowInsetsRulersSample() },
         MySampleData("androidx.compose.ui.samples.SourceAndTargetInsetsSample", "${samplesDir}/stolen/samples-ui/WindowInsetsRulersSample.kt") { androidx.compose.ui.samples.SourceAndTargetInsetsSample() },
         MySampleData("androidx.compose.ui.samples.MaximumSample", "${samplesDir}/stolen/samples-ui/WindowInsetsRulersSample.kt") { androidx.compose.ui.samples.MaximumSample() },
         MySampleData("androidx.compose.ui.samples.ChangeOpacity", "${samplesDir}/stolen/samples-ui/LayerModifierSamples.kt") { androidx.compose.ui.samples.ChangeOpacity() },
